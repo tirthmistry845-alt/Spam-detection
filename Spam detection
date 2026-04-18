@@ -1,0 +1,105 @@
+import pandas as pd
+
+url = "https://raw.githubusercontent.com/justmarkham/pycon-2016-tutorial/master/data/sms.tsv"
+data = pd.read_csv(url, sep='\t', names=["label", "message"])
+data.head()
+import string
+
+def clean_text(text):
+    text = text.lower()
+    text = ''.join([c for c in text if c not in string.punctuation])
+    return text
+
+data["clean_message"] = data["message"].apply(clean_text)
+
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+vectorizer = TfidfVectorizer()
+X = vectorizer.fit_transform(data["clean_message"])
+y = data["label"]
+from sklearn.model_selection import train_test_split
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2)
+from sklearn.naive_bayes import MultinomialNB
+
+model = MultinomialNB()
+model.fit(X_train, y_train)
+from sklearn.metrics import accuracy_score
+
+y_pred = model.predict(X_test)
+
+print("Accuracy:", accuracy_score(y_test, y_pred))
+msg = input("📩 Enter Message Here: ")
+
+clean_msg = clean_text(msg)
+
+print("\n==============================")
+print("📩 MESSAGE ANALYSIS RESULT")
+print("==============================\n")
+
+# Validation
+if len(clean_msg.split()) < 2 or not any(char.isalpha() for char in clean_msg):
+    print("⚠️ Invalid or unclear message")
+
+else:
+    pred = model.predict(vectorizer.transform([clean_msg]))[0]
+
+    spam_keywords = ["otp","bank","verify","urgent","free","won","claim","offer","sale","discount","buy"]
+
+    if any(word in clean_msg for word in spam_keywords):
+        pred = "spam"
+
+    if pred == "spam":
+        print("⚠️ Spam")
+    else:
+        print("✅ Not Spam")
+
+    # Category
+    if any(word in clean_msg for word in ["otp","bank","verify","account"]):
+        category = "Phishing"
+    elif any(word in clean_msg for word in ["offer","sale","discount","buy"]):
+        category = "Advertisement"
+    elif any(word in clean_msg for word in ["win","lottery","prize","claim"]):
+        category = "Scam"
+    else:
+        category = "Normal"
+
+    print("Category:", category)
+
+print("\n==============================")
+feature_names = vectorizer.get_feature_names_out()
+msg_vec = vectorizer.transform([clean_msg]).toarray()[0]
+
+important_words = [feature_names[i] for i in range(len(msg_vec)) if msg_vec[i] > 0]
+
+print("Important words:", important_words[:5])
+!pip install pytesseract
+!apt-get install tesseract-ocr
+import pytesseract
+from PIL import Image
+from google.colab import files
+uploaded = files.upload()
+for filename in uploaded.keys():
+    print(f"--- Extracted Text from: {filename} ---")
+
+    # Open each image one by one
+    img = Image.open(filename)
+
+    # Extract the text
+    text = pytesseract.image_to_string(img)
+
+    # Print the result
+    print("📷 Extracted Text:", text)
+clean_msg = clean_text(text)
+
+pred = model.predict(vectorizer.transform([clean_msg]))[0]
+
+spam_keywords = ["otp", "bank", "verify", "urgent", "free"]
+
+if any(word in clean_msg for word in spam_keywords):
+    pred = "spam"
+
+if pred == "spam":
+    print("⚠️ Spam Detected from Image")
+else:
+    print("✅ Not Spam")
